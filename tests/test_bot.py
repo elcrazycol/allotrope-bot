@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 from datetime import datetime, timezone
 
@@ -216,8 +217,10 @@ class TextTests(unittest.TestCase):
         self.assertIn("10 ГБ", caption)
         self.assertIn("1 из 2", caption)
         self.assertIn("Осталось", caption)
-        self.assertIn("Открыть ссылку-подписку", caption)
-        self.assertIn("https://status.wtfchan.lol/sub/secret-token", caption)
+        # Link/key are intentionally delivered in separate messages now.
+        self.assertNotIn("Открыть ссылку-подписку", caption)
+        self.assertNotIn("https://status.wtfchan.lol/sub/secret-token", caption)
+        self.assertNotIn("<code>", caption)
 
     def test_subscription_caption_expired_hint_and_escaping(self) -> None:
         caption = texts.subscription_caption(
@@ -231,7 +234,6 @@ class TextTests(unittest.TestCase):
         self.assertIn("Срок действия истёк", caption)
         self.assertNotIn("<script>", caption)
         self.assertIn("&lt;script&gt;", caption)
-        self.assertIn("ATP1-&lt;bad&gt;", caption)
 
     def test_no_subscription(self) -> None:
         caption = texts.no_subscription_caption(make_config())
@@ -253,11 +255,32 @@ class TextTests(unittest.TestCase):
             b.get("url") or b.get("copy_text") or b.get("callback_data")
             for b in buttons
         ]
-        self.assertIn(cfg.docs_page("android.html"), actions)
-        self.assertIn(cfg.docs_page("macos.html"), actions)
-        self.assertIn(cfg.docs_page("windows.html"), actions)
-        self.assertIn(sub["subscription_url"], actions)
-        self.assertIn(sub["key"], actions)
+        self.assertEqual(
+            actions,
+            [
+                cfg.docs_page("android.html"),
+                cfg.docs_page("macos.html"),
+                cfg.docs_page("windows.html"),
+                cfg.docs_page("clients.html"),
+            ],
+        )
+        # Clients message is the same with or without a subscription.
+        self.assertEqual(blocks, texts.clients_rich_blocks(cfg, None))
+        # Custom OS icons are used in the rich list instead of stock emojis.
+        list_blocks = [b for b in blocks if b.get("type") == "list"]
+        self.assertEqual(len(list_blocks), 1)
+        item_texts = [item["text"] for item in list_blocks[0]["items"]]
+        self.assertEqual(
+            item_texts,
+            [
+                f"{texts.EMOJI_ANDROID} Android",
+                f"{texts.EMOJI_APPLE} macOS",
+                f"{texts.EMOJI_WINDOWS} Windows",
+            ],
+        )
+        dumped = json.dumps(blocks, ensure_ascii=False)
+        for stock in ("🤖", "🍎", "🪟"):
+            self.assertNotIn(stock, dumped)
         for button in buttons:
             action_count = sum(
                 1
@@ -266,15 +289,58 @@ class TextTests(unittest.TestCase):
             )
             self.assertEqual(action_count, 1, button)
 
-    def test_clients_rich_blocks_without_sub(self) -> None:
-        blocks = texts.clients_rich_blocks(make_config(), None)
+    def test_subscription_created_blocks(self) -> None:
+        sub = sample_subscription()
+        blocks = texts.subscription_created_rich_blocks(sub)
+        self.assertEqual(blocks[0]["text"], "Подписка создана")
+        paragraph = next(b for b in blocks if b.get("type") == "paragraph")
+        self.assertIn("Ссылка для добавления:", paragraph["text"])
+        self.assertIn(sub["subscription_url"], paragraph["text"])
         buttons = [
-            b
-            for block in blocks
-            if block.get("type") == "buttons"
-            for b in block.get("buttons", [])
+            b for block in blocks if block.get("type") == "buttons" for b in block["buttons"]
         ]
-        self.assertTrue(all("url" in b for b in buttons))
+        copy_buttons = [b for b in buttons if b.get("copy_text")]
+        self.assertEqual(len(copy_buttons), 1)
+        self.assertEqual(copy_buttons[0]["copy_text"], sub["subscription_url"])
+        self.assertLessEqual(len(copy_buttons[0]["copy_text"]), 512)
+        fallback = texts.subscription_created_fallback_text(sub)
+        self.assertIn("Подписка создана", fallback)
+        self.assertIn(sub["subscription_url"], fallback)
+        self.assertNotIn("<code>", fallback)
+
+    def test_copy_blocks_short_key(self) -> None:
+        sub = sample_subscription()
+        blocks = texts.copy_rich_blocks(sub)
+        buttons = [
+            b for block in blocks if block.get("type") == "buttons" for b in block["buttons"]
+        ]
+        copy_values = [b["copy_text"] for b in buttons if b.get("copy_text")]
+        self.assertIn(sub["subscription_url"], copy_values)
+        self.assertIn(sub["key"], copy_values)
+        fallback = texts.copy_fallback_text(sub)
+        self.assertIn(sub["subscription_url"], fallback)
+        self.assertIn(sub["key"], fallback)
+        self.assertNotIn("<code>", fallback)
+
+    def test_copy_blocks_long_key_uses_code_block(self) -> None:
+        long_key = "ATP1-" + "A" * 1660
+        sub = sample_subscription(key=long_key)
+        blocks = texts.copy_rich_blocks(sub)
+        buttons = [
+            b for block in blocks if block.get("type") == "buttons" for b in block["buttons"]
+        ]
+        for button in buttons:
+            if button.get("copy_text"):
+                self.assertLessEqual(len(button["copy_text"]), 512)
+        copy_values = [b.get("copy_text") for b in buttons]
+        self.assertNotIn(long_key, copy_values)
+        code_blocks = [b for b in blocks if b.get("type") == "code"]
+        self.assertEqual(len(code_blocks), 1)
+        self.assertEqual(code_blocks[0]["text"], long_key)
+        # fallback must avoid unsupported <code> tags
+        fallback = texts.copy_fallback_text(sub)
+        self.assertIn(long_key, fallback)
+        self.assertNotIn("<code>", fallback)
 
     def test_help_caption(self) -> None:
         caption = texts.help_caption(make_config())

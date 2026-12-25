@@ -7,6 +7,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+from allotrope_bot import texts
 from allotrope_bot.app import BotApp
 from allotrope_bot.config import Config
 
@@ -92,9 +93,26 @@ def make_handler(state: FakeState, kind: str):
                     self._json(200, {"ok": True, "result": {"message_id": "m-photo", "chat": {"id": chat_id}, "photo": [{"file_id": "banner-file"}]}})
                     return
                 if method == "sendRichMessage":
+                    payload = record.get("json", {})
+                    for bi, block in enumerate(payload.get("rich_message", {}).get("blocks", [])):
+                        for btn_i, button in enumerate(block.get("buttons", [])):
+                            if len(str(button.get("copy_text") or "")) > 512:
+                                self._json(400, {"ok": False, "error_code": 400, "description": f"block {bi} button {btn_i}: copy_text must be at most 512 characters"})
+                                return
                     self._json(200, {"ok": True, "result": {"message_id": "m-rich", "chat": {"id": record.get("json", {}).get("chat_id")}}})
                     return
-                if method in ("editMessageCaption", "editMessageText", "sendMessage"):
+                if method in ("sendMessage", "editMessageText"):
+                    text_value = str(record.get("json", {}).get("text") or record.get("json", {}).get("caption") or "")
+                    if "<code>" in text_value:
+                        self._json(400, {"ok": False, "error_code": 400, "description": "unsupported HTML tag <code>"})
+                        return
+                    self._json(200, {"ok": True, "result": {"message_id": "m1", "chat": {"id": "chat-1"}}})
+                    return
+                if method == "editMessageCaption":
+                    text_value = str(record.get("json", {}).get("caption") or "")
+                    if "<code>" in text_value:
+                        self._json(400, {"ok": False, "error_code": 400, "description": "unsupported HTML tag <code>"})
+                        return
                     self._json(200, {"ok": True, "result": {"message_id": "m1", "chat": {"id": "chat-1"}}})
                     return
                 self._json(200, {"ok": True, "result": True})
@@ -250,23 +268,43 @@ class FlowTests(unittest.TestCase):
         edits = self._gomo_calls("editMessageCaption")
         final_edit = edits[-1]["json"]
         self.assertIn("Подписка готова", final_edit["caption"])
-        self.assertIn("https://status.wtfchan.lol/sub/tok123", final_edit["caption"])
-        self.assertIn("Открыть ссылку-подписку", final_edit["caption"])
+        self.assertNotIn("https://status.wtfchan.lol/sub/tok123", final_edit["caption"])
+        self.assertNotIn("Открыть ссылку-подписку", final_edit["caption"])
 
         rich = self._gomo_calls("sendRichMessage")
-        self.assertEqual(len(rich), 1)
-        blocks = rich[0]["json"]["rich_message"]["blocks"]
-        buttons = [b for block in blocks if block.get("type") == "buttons" for b in block["buttons"]]
-        actions = [b.get("url") or b.get("copy_text") for b in buttons]
-        self.assertIn("https://elcrazycol.github.io/Allotrope/android.html", actions)
-        self.assertIn("https://elcrazycol.github.io/Allotrope/macos.html", actions)
-        self.assertIn("https://elcrazycol.github.io/Allotrope/windows.html", actions)
-        self.assertIn("https://status.wtfchan.lol/sub/tok123", actions)
-        self.assertIn("ATP1-TESTKEY", actions)
+        self.assertEqual(len(rich), 2)
+        # First new message: "Подписка создана" with the link.
+        created_blocks = rich[0]["json"]["rich_message"]["blocks"]
+        self.assertEqual(created_blocks[0]["text"], "Подписка создана")
+        created_text = " ".join(b.get("text", "") for b in created_blocks)
+        self.assertIn("Ссылка для добавления:", created_text)
+        self.assertIn("https://status.wtfchan.lol/sub/tok123", created_text)
+        created_actions = [
+            b.get("copy_text") or b.get("url")
+            for block in created_blocks
+            if block.get("type") == "buttons"
+            for b in block["buttons"]
+        ]
+        self.assertIn("https://status.wtfchan.lol/sub/tok123", created_actions)
+        self.assertNotIn("ATP1-TESTKEY", created_actions)
 
-        # Second trial attempt must not create another subscription.
+        # Second new message: exactly the same clients message as /clients.
+        clients_blocks = rich[1]["json"]["rich_message"]["blocks"]
+        self.assertEqual(
+            clients_blocks,
+            json.loads(json.dumps(texts.clients_rich_blocks(self.cfg))),
+        )
+        self.assertEqual(clients_blocks[0]["text"], "Установи клиент Allotrope")
+        list_items = [i["text"] for b in clients_blocks if b.get("type") == "list" for i in b["items"]]
+        self.assertIn(f"{texts.EMOJI_ANDROID} Android", list_items)
+        self.assertIn(f"{texts.EMOJI_APPLE} macOS", list_items)
+        self.assertIn(f"{texts.EMOJI_WINDOWS} Windows", list_items)
+
+        # Second trial attempt must not create another subscription or resend messages.
+        rich_count = len(rich)
         self.app._handle_update(self._callback("trial:confirm"))
         self.assertEqual(self.state.created_count, 1)
+        self.assertEqual(len(self._gomo_calls("sendRichMessage")), rich_count)
         last_edit = self._gomo_calls("editMessageCaption")[-1]["json"]
         self.assertIn("уже активна", last_edit["caption"])
 
@@ -279,7 +317,8 @@ class FlowTests(unittest.TestCase):
         self.assertIn("Моя подписка Allotrope", edit["caption"])
         self.assertIn("Трафик", edit["caption"])
         self.assertIn("Устройства", edit["caption"])
-        self.assertIn("https://status.wtfchan.lol/sub/tok123", edit["caption"])
+        self.assertNotIn("https://status.wtfchan.lol/sub/tok123", edit["caption"])
+        self.assertNotIn("Открыть ссылку-подписку", edit["caption"])
 
         before = len(self._gomo_calls("sendRichMessage"))
         self.app._handle_update(self._callback("sub:copy"))
@@ -294,6 +333,35 @@ class FlowTests(unittest.TestCase):
         ]
         self.assertIn("https://status.wtfchan.lol/sub/tok123", actions)
         self.assertIn("ATP1-TESTKEY", actions)
+
+    def test_copy_message_with_long_central_key(self) -> None:
+        long_key = "ATP1-" + "K" * 1660
+        self.state.subscriptions["gomo6:user-1"] = {
+            "id": 1,
+            "name": "Allotrope · Alice",
+            "external_id": "gomo6:user-1",
+            "status": "active",
+            "expires_at": 1798322400,
+            "expires_in_seconds": 86400,
+            "used_bytes": 0,
+            "quota_bytes": 10 * 1024**3,
+            "remaining_bytes": 10 * 1024**3,
+            "max_devices": 2,
+            "active_devices": 0,
+            "subscription_url": "https://status.wtfchan.lol/sub/tok123",
+            "key": long_key,
+        }
+        self.app._handle_update(self._callback("sub:copy"))
+        rich = self._gomo_calls("sendRichMessage")
+        self.assertEqual(len(rich), 1)
+        blocks = rich[0]["json"]["rich_message"]["blocks"]
+        code_blocks = [b for b in blocks if b.get("type") == "code"]
+        self.assertEqual(len(code_blocks), 1)
+        self.assertEqual(code_blocks[0]["text"], long_key)
+        for block in blocks:
+            for button in block.get("buttons", []):
+                if button.get("copy_text"):
+                    self.assertEqual(button["copy_text"], "https://status.wtfchan.lol/sub/tok123")
 
     def test_subscription_without_trial(self) -> None:
         self.app._handle_update(self._message("/subscription"))

@@ -29,7 +29,7 @@ def banner_svg() -> str:
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#070b12"/>
-      <stop offset="0.55" stop-color="#0a1220"/>
+      <stop offset="0.52" stop-color="#0a1220"/>
       <stop offset="1" stop-color="#0d1022"/>
     </linearGradient>
     <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0">
@@ -38,61 +38,32 @@ def banner_svg() -> str:
       <stop offset="0.68" stop-color="#818cf8"/>
       <stop offset="1" stop-color="#c084fc"/>
     </linearGradient>
-    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#5eead4" stop-opacity="0.35"/>
-      <stop offset="0.5" stop-color="#3b82f6" stop-opacity="0.12"/>
-      <stop offset="1" stop-color="#a78bfa" stop-opacity="0.28"/>
-    </linearGradient>
-    <filter id="blur80" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="80"/>
+    <filter id="blur90" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="90"/>
     </filter>
-    <filter id="blur34" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="34"/>
+    <filter id="logoShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#000000" flood-opacity="0.42"/>
     </filter>
     <filter id="titleShadow" x="-20%" y="-40%" width="140%" height="180%">
       <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#000000" flood-opacity="0.45"/>
     </filter>
     <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
-      <circle cx="1.5" cy="1.5" r="1.1" fill="#b9d6ff" fill-opacity="0.10"/>
+      <circle cx="1.5" cy="1.5" r="1.1" fill="#b9d6ff" fill-opacity="0.08"/>
     </pattern>
   </defs>
 
-  <rect width="1200" height="600" rx="0" fill="url(#bg)"/>
+  <rect width="1200" height="600" fill="url(#bg)"/>
   <rect width="1200" height="600" fill="url(#dots)"/>
 
-  <!-- ambient aurora -->
-  <ellipse cx="155" cy="305" rx="300" ry="250" fill="#14b8a6" fill-opacity="0.28" filter="url(#blur80)"/>
-  <ellipse cx="690" cy="210" rx="360" ry="220" fill="#3b82f6" fill-opacity="0.22" filter="url(#blur80)"/>
-  <ellipse cx="1040" cy="440" rx="290" ry="220" fill="#8b5cf6" fill-opacity="0.24" filter="url(#blur80)"/>
+  <!-- soft ambient aurora only, no shapes behind the logo -->
+  <ellipse cx="200" cy="300" rx="360" ry="300" fill="#14b8a6" fill-opacity="0.22" filter="url(#blur90)"/>
+  <ellipse cx="650" cy="250" rx="380" ry="260" fill="#3b82f6" fill-opacity="0.18" filter="url(#blur90)"/>
+  <ellipse cx="1040" cy="390" rx="330" ry="280" fill="#8b5cf6" fill-opacity="0.20" filter="url(#blur90)"/>
 
-  <rect x="22" y="22" width="1156" height="556" rx="38" fill="none" stroke="url(#edge)" stroke-width="2"/>
-
-  <!-- logo -->
-  <circle cx="170" cy="300" r="130" fill="#5eead4" fill-opacity="0.16" filter="url(#blur34)"/>
-  <circle cx="170" cy="300" r="128" fill="#07121b" fill-opacity="0.78" stroke="#99f6e4" stroke-opacity="0.20" stroke-width="2"/>
-  <image x="62" y="192" width="216" height="216" xlink:href="{logo}"/>
-
-  <!-- copy -->
-  <text x="322" y="202" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="19"
-        font-weight="700" letter-spacing="5.5" fill="#7dd3fc">ЛИЧНЫЙ VPN-СЕРВЕР</text>
-
-  <text x="312" y="352" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="154"
-        font-weight="800" letter-spacing="-3" fill="url(#brand)" filter="url(#titleShadow)">Allotrope</text>
-
-  <text x="322" y="414" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="24"
-        font-weight="500" fill="#c7d5e8">Устойчивый к DPI туннель для твоих серверов</text>
-
-  <!-- feature chips -->
-  <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#dbeafe">
-    <rect x="322" y="460" width="128" height="44" rx="22" fill="#ffffff" fill-opacity="0.055" stroke="#7dd3fc" stroke-opacity="0.28"/>
-    <text x="386" y="488" text-anchor="middle">TLS/WS</text>
-
-    <rect x="464" y="460" width="158" height="44" rx="22" fill="#ffffff" fill-opacity="0.055" stroke="#7dd3fc" stroke-opacity="0.28"/>
-    <text x="543" y="488" text-anchor="middle">DTLS-SRTP</text>
-
-    <rect x="636" y="460" width="310" height="44" rx="22" fill="#ffffff" fill-opacity="0.055" stroke="#c4b5fd" stroke-opacity="0.26"/>
-    <text x="791" y="488" text-anchor="middle">Android · macOS · Windows</text>
-  </g>
+  <!-- logo + wordmark, horizontally and vertically centered as one group -->
+  <image x="78" y="172" width="256" height="256" xlink:href="{logo}" filter="url(#logoShadow)"/>
+  <text x="388" y="364" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="178"
+        font-weight="800" letter-spacing="-4" fill="url(#brand)" filter="url(#titleShadow)">Allotrope</text>
 </svg>
 """
 

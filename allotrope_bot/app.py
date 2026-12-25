@@ -191,7 +191,7 @@ class BotApp:
         elif command in ("clients", "client", "download"):
             message_id = message.get("message_id")
             self._send_clients_prompt(
-                str(chat_id), None, reply_to_message_id=str(message_id) if message_id else None
+                str(chat_id), reply_to_message_id=str(message_id) if message_id else None
             )
         elif command == "help":
             self._send_banner(
@@ -262,7 +262,7 @@ class BotApp:
             self._send_copy_info(chat_id, message_id, user)
         elif data == texts.CALLBACK_CLIENTS:
             self._answer(callback_id)
-            self._send_clients_prompt(chat_id, None, reply_to_message_id=message_id)
+            self._send_clients_prompt(chat_id, reply_to_message_id=message_id)
         elif data == texts.CALLBACK_HELP:
             self._answer(callback_id)
             self._edit_caption(
@@ -447,16 +447,27 @@ class BotApp:
     def _send_clients_prompt(
         self,
         chat_id: str,
-        sub: dict[str, Any] | None = None,
         *,
         reply_to_message_id: str | None = None,
     ) -> None:
+        # The exact same message is used by /clients, the Clients button and
+        # the follow-up after trial creation.
         self._send_rich_or_fallback(
             chat_id,
-            texts.clients_rich_blocks(self.cfg, sub),
+            texts.clients_rich_blocks(self.cfg),
             texts.clients_fallback_text(self.cfg),
             texts.clients_fallback_keyboard(self.cfg),
             reply_to_message_id=reply_to_message_id,
+        )
+
+    def _send_subscription_created(
+        self, chat_id: str, sub: dict[str, Any]
+    ) -> None:
+        self._send_rich_or_fallback(
+            chat_id,
+            texts.subscription_created_rich_blocks(sub),
+            texts.subscription_created_fallback_text(sub),
+            texts.subscription_created_fallback_keyboard(sub),
         )
 
     # -- Allotrope flows ---------------------------------------------------
@@ -661,11 +672,13 @@ class BotApp:
                 texts.trial_created_caption(sub),
                 texts.subscription_keyboard(True),
             )
+            # Two new messages in order: (1) "Подписка создана" with the link,
+            # (2) the same clients message that /clients sends.
             try:
-                self._send_clients_prompt(
-                    chat_id,
-                    sub,
-                    reply_to_message_id=message_id,
-                )
+                self._send_subscription_created(chat_id, sub)
             except Gomo6ApiError as exc:
-                log.warning("clients prompt failed after trial creation: %s", exc)
+                log.warning("subscription-created message failed: %s", exc)
+            try:
+                self._send_clients_prompt(chat_id)
+            except Gomo6ApiError as exc:
+                log.warning("clients message failed after trial creation: %s", exc)
