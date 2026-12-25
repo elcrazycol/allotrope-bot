@@ -1,0 +1,42 @@
+[Unit]
+Description=Allotrope VPN bot for Gomo6
+Documentation=https://github.com/elcrazycol/allotrope-bot
+After=network-online.target atp-tls.service
+Wants=network-online.target atp-tls.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=allotrope-bot
+Group=allotrope-bot
+WorkingDirectory=/opt/allotrope-bot
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/etc/allotrope-bot/bot.env
+ExecStart=/usr/bin/python3 -m allotrope_bot
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=40
+
+# Hardening: the bot only needs outbound HTTP(S): Gomo6 API + local Allotrope panel.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
